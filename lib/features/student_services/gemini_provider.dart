@@ -22,12 +22,19 @@ class GeminiProvider extends ChangeNotifier {
         throw Exception('Gemini API key not found in Firestore config');
       }
 
-      final apiKey = doc.data()?['apiKey'] as String?;
+      final data = doc.data();
+      final apiKey = data?['apiKey'] as String?;
       if (apiKey == null || apiKey.isEmpty) {
         throw Exception('Gemini API key is empty');
       }
 
-      _model = GenerativeModel(model: 'gemini-2.0-flash', apiKey: apiKey);
+      final modelName = data?['model'] as String?;
+      final resolvedModel =
+          (modelName != null && modelName.trim().isNotEmpty)
+              ? modelName.trim()
+              : 'gemini-2.5-flash';
+
+      _model = GenerativeModel(model: resolvedModel, apiKey: apiKey);
       _initialized = true;
     } catch (e) {
       error = e.toString();
