@@ -1,218 +1,239 @@
 import 'package:flutter/material.dart';
-import 'package:lms_project/theme/app_text_styles.dart';
 import 'package:provider/provider.dart';
-import 'package:lms_project/features/auth/auth_provider/auth_provider.dart';
 
-class SignUpPage extends StatelessWidget {
+import 'package:lms_project/features/auth/auth_provider/auth_provider.dart';
+import 'package:lms_project/features/student_home/home_menu_page.dart';
+import 'package:lms_project/features/teachers/teacher_home_page.dart';
+import 'package:lms_project/theme/app_shell.dart';
+import 'package:lms_project/theme/app_theme.dart';
+
+class SignUpPage extends StatefulWidget {
   const SignUpPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFFF9E6), // pale yellow
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 20),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const _SignUpHeader(),
-                const SizedBox(height: 40),
-                const _SignUpForm(),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  State<SignUpPage> createState() => _SignUpPageState();
 }
 
-class _SignUpHeader extends StatelessWidget {
-  const _SignUpHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(
-          Icons.group_add_sharp,
-          color: Colors.purple,
-          size: 80,
-        ),
-        const SizedBox(height: 10),
-        Text("Create Your Account", style: AppTextStyles.h1Purple),
-        Text("Join Vidya & Child LMS today!", style: AppTextStyles.body),
-      ],
-    );
-  }
-}
-
-class _SignUpForm extends StatefulWidget {
-  const _SignUpForm();
-
-  @override
-  State<_SignUpForm> createState() => _SignUpFormState();
-}
-
-class _SignUpFormState extends State<_SignUpForm> {
+class _SignUpPageState extends State<SignUpPage> {
   final nameController = TextEditingController();
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final confirmPasswordController = TextEditingController();
-
   bool loading = false;
-  bool isStudent = true; // true for student, false for teacher
+  bool isStudent = true;
+  bool obscurePassword = true;
+  bool obscureConfirmPassword = true;
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _InputField(controller: nameController, icon: Icons.person_outline, hintText: "Full Name", obscure: false),
-        const SizedBox(height: 20),
-        _InputField(controller: emailController, icon: Icons.email_outlined, hintText: "Email", obscure: false),
-        const SizedBox(height: 20),
-        _InputField(controller: passwordController, icon: Icons.lock_outline, hintText: "Password", obscure: false),
-        const SizedBox(height: 20),
-        _InputField(controller: confirmPasswordController, icon: Icons.lock_person_outlined, hintText: "Confirm Password", obscure: false),
-        const SizedBox(height: 20),
-        _AccountTypeToggle(
-          isStudent: isStudent,
-          onChanged: (value) {
-            setState(() {
-              isStudent = value;
-            });
-          },
-        ),
-        const SizedBox(height: 30),
-       Consumer<AuthProvider>(
-      builder: (context, provider, _) {
-        return ElevatedButton(
-          onPressed: () async {
-            final accountType = isStudent ? 'student' : 'teacher';
-            final res = await provider.signUp(nameController.text, emailController.text, passwordController.text, accountType);
+  void dispose() {
+    nameController.dispose();
+    emailController.dispose();
+    passwordController.dispose();
+    confirmPasswordController.dispose();
+    super.dispose();
+  }
 
-            if(context.mounted){
-              if(res){
-                // Pop all routes back to root (AuthWrapper) which will handle routing based on account type
-                // The auth state change will trigger AuthWrapper to rebuild and route correctly
-                Navigator.of(context).popUntil((route) => route.isFirst);
-              }else{
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Something went error")));
-              }
-            }
-            
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.teal[400],
-            minimumSize: const Size(double.infinity, 55),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(25),
-            ),
-            elevation: 5,
-          ),
-          child: Text("Sign Up", style: AppTextStyles.buttonPrimary),
-        );
-      }
-    )
-      ],
+  Future<void> _signup() async {
+    if (passwordController.text != confirmPasswordController.text) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Passwords do not match.')));
+      return;
+    }
+
+    setState(() => loading = true);
+    final provider = context.read<AuthProvider>();
+    final accountType = isStudent ? 'student' : 'teacher';
+    final res = await provider.signUp(
+      nameController.text.trim(),
+      emailController.text.trim(),
+      passwordController.text.trim(),
+      accountType,
+    );
+
+    if (!mounted) return;
+    setState(() => loading = false);
+
+    if (res) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(
+          builder: (_) =>
+              isStudent ? const HomeMenuPage() : const TeacherHomePage(),
+        ),
+        (route) => false,
+      );
+      return;
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Unable to create the account right now.')),
     );
   }
-}
-
-class _InputField extends StatelessWidget {
-  final TextEditingController controller;
-  final IconData icon;
-  final String hintText;
-  final bool obscure;
-
-  const _InputField({
-    required this.controller,
-    required this.icon,
-    required this.hintText,
-    this.obscure = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      obscureText: obscure,
-      style: AppTextStyles.input,
-      decoration: InputDecoration(
-        prefixIcon: Icon(icon, color: Colors.purple[300]),
-        hintText: hintText,
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(vertical: 15, horizontal: 20),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(20),
-          borderSide: BorderSide.none,
-        ),
-      ),
-    );
-  }
-}
-
-class _AccountTypeToggle extends StatelessWidget {
-  final bool isStudent;
-  final ValueChanged<bool> onChanged;
-
-  const _AccountTypeToggle({
-    required this.isStudent,
-    required this.onChanged,
-  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.purple[300]!, width: 2),
-      ),
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(true),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: isStudent ? Colors.purple[300] : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  'Student',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body.copyWith(
-                    color: isStudent ? Colors.white : Colors.purple[300],
-                    fontWeight: isStudent ? FontWeight.w600 : FontWeight.normal,
-                  ),
+      decoration: const BoxDecoration(gradient: AppColors.pageGradient),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const _BrandLine(),
+                    const SizedBox(height: 28),
+                    Text(
+                      'Create account',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.headlineMedium?.copyWith(fontSize: 34),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Choose your role and keep setup simple.',
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: AppColors.mutedInk,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    AppSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _RoleToggle(
+                            isStudent: isStudent,
+                            onChanged: (value) =>
+                                setState(() => isStudent = value),
+                          ),
+                          const SizedBox(height: 18),
+                          TextField(
+                            controller: nameController,
+                            decoration: const InputDecoration(
+                              labelText: 'Full name',
+                              prefixIcon: Icon(Icons.person_outline_rounded),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            decoration: const InputDecoration(
+                              labelText: 'Email',
+                              prefixIcon: Icon(Icons.alternate_email_rounded),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: passwordController,
+                            obscureText: obscurePassword,
+                            decoration: InputDecoration(
+                              labelText: 'Password',
+                              prefixIcon: const Icon(
+                                Icons.lock_outline_rounded,
+                              ),
+                              suffixIcon: IconButton(
+                                onPressed: () {
+                                  setState(
+                                    () => obscurePassword = !obscurePassword,
+                                  );
+                                },
+                                icon: Icon(
+                                  obscurePassword
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: confirmPasswordController,
+                            obscureText: obscureConfirmPassword,
+                            decoration: InputDecoration(
+                              labelText: 'Confirm password',
+                              prefixIcon: const Icon(
+                                Icons.verified_user_outlined,
+                              ),
+                              suffixIcon: IconButton(
+                                onPressed: () {
+                                  setState(() {
+                                    obscureConfirmPassword =
+                                        !obscureConfirmPassword;
+                                  });
+                                },
+                                icon: Icon(
+                                  obscureConfirmPassword
+                                      ? Icons.visibility_off_rounded
+                                      : Icons.visibility_rounded,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 22),
+                          ElevatedButton(
+                            onPressed: loading ? null : _signup,
+                            child: loading
+                                ? const SizedBox(
+                                    height: 22,
+                                    width: 22,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    isStudent
+                                        ? 'Create student account'
+                                        : 'Create teacher account',
+                                  ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoleToggle extends StatelessWidget {
+  const _RoleToggle({required this.isStudent, required this.onChanged});
+
+  final bool isStudent;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
           Expanded(
-            child: GestureDetector(
+            child: _RoleChip(
+              label: 'Student',
+              selected: isStudent,
+              onTap: () => onChanged(true),
+            ),
+          ),
+          Expanded(
+            child: _RoleChip(
+              label: 'Teacher',
+              selected: !isStudent,
               onTap: () => onChanged(false),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                decoration: BoxDecoration(
-                  color: !isStudent ? Colors.purple[300] : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  'Teacher',
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.body.copyWith(
-                    color: !isStudent ? Colors.white : Colors.purple[300],
-                    fontWeight: !isStudent ? FontWeight.w600 : FontWeight.normal,
-                  ),
-                ),
-              ),
             ),
           ),
         ],
@@ -221,3 +242,60 @@ class _AccountTypeToggle extends StatelessWidget {
   }
 }
 
+class _RoleChip extends StatelessWidget {
+  const _RoleChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: AppColors.ink,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandLine extends StatelessWidget {
+  const _BrandLine();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceAlt,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.menu_book_rounded, color: AppColors.primary),
+        ),
+        const SizedBox(width: 12),
+        Text('VidyaNChild', style: Theme.of(context).textTheme.titleLarge),
+      ],
+    );
+  }
+}

@@ -11,6 +11,7 @@ import 'package:lms_project/features/teachers/teacher_search_provider.dart';
 import 'package:lms_project/features/student_services/gemini_provider.dart';
 import 'package:lms_project/features/student_services/student_assignment_provider.dart';
 import 'package:lms_project/features/student_services/study_plan_provider.dart';
+import 'package:lms_project/theme/app_theme.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -37,6 +38,7 @@ class MyApp extends StatelessWidget {
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: AppTheme.light(),
         home: const AuthWrapper(),
       ),
     );

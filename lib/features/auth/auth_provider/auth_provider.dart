@@ -10,25 +10,31 @@ class AuthProvider extends ChangeNotifier {
   Stream<User?> get authStateChanges => _auth.authStateChanges();
 
   //Sign up w/ email and password
-  Future<bool> signUp(String name, String email, String password, String accountType) async {
+  Future<bool> signUp(
+    String name,
+    String email,
+    String password,
+    String accountType,
+  ) async {
     try {
-     final res =  await _auth.createUserWithEmailAndPassword(
-        email: email, 
-        password: password
+      final res = await _auth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
       );
-      if(res.user!=null){
-        await FirebaseFirestore.instance.collection('users').doc(res.user!.uid).set({
-          'name': name,
-          'email': email,
-          'accountType': accountType,
-          'createdAt': Timestamp.now(),
-        });
+      if (res.user != null) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(res.user!.uid)
+            .set({
+              'name': name,
+              'email': email,
+              'accountType': accountType,
+              'createdAt': Timestamp.now(),
+            });
         return true;
       }
       return false;
-    }
-    on FirebaseAuthException catch (e) {
-      print(e.message);
+    } on FirebaseAuthException {
       return false;
     }
   }
@@ -36,15 +42,11 @@ class AuthProvider extends ChangeNotifier {
   //Login w/ email and password
   Future<bool> login(String email, String password) async {
     try {
-      await _auth.signInWithEmailAndPassword(
-        email: email, 
-        password: password
-      );
+      await _auth.signInWithEmailAndPassword(email: email, password: password);
       // Notify listeners to ensure UI updates immediately
       notifyListeners();
       return true;
-    }
-    on FirebaseAuthException catch (e) {
+    } on FirebaseAuthException {
       return false;
     }
   }
@@ -57,13 +59,15 @@ class AuthProvider extends ChangeNotifier {
   //Get account type from Firestore
   Future<String?> getAccountType(String userId) async {
     try {
-      final doc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
       if (doc.exists) {
         return doc.data()?['accountType'] as String?;
       }
       return null;
-    } catch (e) {
-      print('Error getting account type: $e');
+    } catch (_) {
       return null;
     }
   }

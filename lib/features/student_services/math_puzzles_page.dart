@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lms_project/theme/app_text_styles.dart';
-import 'package:lms_project/theme/app_bottom_nav.dart';
-import 'package:lms_project/features/games/quick_math_challenge_page.dart';
+
 import 'package:lms_project/features/games/number_sequence_intro_page.dart';
 import 'package:lms_project/features/games/quiz_storage.dart';
+import 'package:lms_project/features/games/quick_math_challenge_page.dart';
+import 'package:lms_project/theme/app_bottom_nav.dart';
+import 'package:lms_project/theme/app_shell.dart';
+import 'package:lms_project/theme/app_theme.dart';
 
 class MathPuzzlesPage extends StatefulWidget {
   const MathPuzzlesPage({super.key});
@@ -29,7 +31,7 @@ class _MathPuzzlesPageState extends State<MathPuzzlesPage> {
     final badge = await QuizStorage.getBestBadge();
     final seqScore = await QuizStorage.getSequenceBestScore();
     final seqBadge = await QuizStorage.getSequenceBestBadge();
-    
+    if (!mounted) return;
     setState(() {
       bestScore = score;
       bestBadge = badge;
@@ -38,237 +40,140 @@ class _MathPuzzlesPageState extends State<MathPuzzlesPage> {
     });
   }
 
-  Color _getBadgeColor(String? badge) {
-    switch (badge?.toLowerCase()) {
-      case 'gold':
-        return Colors.amber;
-      case 'silver':
-        return Colors.grey[400]!;
-      case 'bronze':
-        return Colors.brown[400]!;
-      case 'grey':
-      case 'none':
-        return Colors.grey;
-      default:
-        return Colors.grey;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFFF9E6),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text('Puzzles', style: AppTextStyles.h1Teal),
-        iconTheme: const IconThemeData(color: Colors.black87),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Choose a game', style: AppTextStyles.h1Purple.copyWith(fontSize: 18)),
-            const SizedBox(height: 16),
-            _PuzzleCard(
-              title: 'Math Blitz',
-              description: 'Test your skills with a series of quick math problems. Score points for each correct answer.',
-              icon: Icons.flash_on,
-              iconColor: Colors.teal,
-              score: bestScore,
-              badge: bestBadge,
-              onTap: () async {
-                final result = await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const QuickMathChallengePage(),
-                  ),
-                );
-                if (result == true) {
-                  _loadBestResult();
-                }
-              },
-              getBadgeColor: _getBadgeColor,
-              maxScore: 15,
-            ),
-            const SizedBox(height: 16),
-            _PuzzleCard(
-              title: 'Pattern Hunt',
-              description: 'Recognise patterns in number sequences and fill in the missing term.',
-              icon: Icons.numbers,
-              iconColor: Colors.purple,
-              score: seqBestScore,
-              badge: seqBestBadge,
-              onTap: () async {
-                final result = await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const NumberSequenceIntroPage(),
-                  ),
-                );
-                if (result == true) {
-                  _loadBestResult();
-                }
-              },
-              getBadgeColor: _getBadgeColor,
-              maxScore: 20,
-            ),
-          ],
-        ),
-      ),
+    return AppPageScaffold(
+      title: 'Puzzles',
+      subtitle: 'Practice in short bursts with cleaner game cards.',
       bottomNavigationBar: const AppBottomNavBar(currentIndex: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppSurfaceCard(
+            margin: EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppSectionTitle('Play to reinforce'),
+                SizedBox(height: 8),
+                Text(
+                  'Quick challenge modes for fluency, pattern spotting, and confidence building.',
+                ),
+              ],
+            ),
+          ),
+          _PuzzleCard(
+            title: 'Math Blitz',
+            description:
+                'Fast arithmetic rounds built for energy and accuracy.',
+            icon: Icons.flash_on_rounded,
+            color: AppColors.primary,
+            score: bestScore,
+            badge: bestBadge,
+            onTap: () async {
+              final result = await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const QuickMathChallengePage(),
+                ),
+              );
+              if (result == true) _loadBestResult();
+            },
+          ),
+          _PuzzleCard(
+            title: 'Pattern Hunt',
+            description:
+                'Fill the missing term and sharpen number pattern recognition.',
+            icon: Icons.linear_scale_rounded,
+            color: AppColors.secondary,
+            score: seqBestScore,
+            badge: seqBestBadge,
+            onTap: () async {
+              final result = await Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const NumberSequenceIntroPage(),
+                ),
+              );
+              if (result == true) _loadBestResult();
+            },
+          ),
+        ],
+      ),
     );
   }
 }
 
 class _PuzzleCard extends StatelessWidget {
-  final String title;
-  final String description;
-  final IconData icon;
-  final Color iconColor;
-  final int? score;
-  final String? badge;
-  final VoidCallback? onTap;
-  final Color Function(String?) getBadgeColor;
-  final int maxScore;
-
   const _PuzzleCard({
     required this.title,
     required this.description,
     required this.icon,
-    required this.iconColor,
-    this.score,
-    this.badge,
-    this.onTap,
-    required this.getBadgeColor,
-    required this.maxScore,
+    required this.color,
+    required this.score,
+    required this.badge,
+    required this.onTap,
   });
+
+  final String title;
+  final String description;
+  final IconData icon;
+  final Color color;
+  final int? score;
+  final String? badge;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    return AppSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top row: Image/Icon and Name | Score with Badge
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
-              children: [
-                // Puzzle image/icon and name
-                Expanded(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 60,
-                        height: 60,
-                        decoration: BoxDecoration(
-                          color: iconColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(icon, color: iconColor, size: 32),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          title,
-                          style: AppTextStyles.body.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 18,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+          Row(
+            children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                // Score with badge
-                if (score != null && badge != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: getBadgeColor(badge).withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: getBadgeColor(badge), width: 1.5),
+                child: Icon(icon, color: color, size: 30),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: Theme.of(context).textTheme.titleLarge),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.mutedInk,
+                      ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '$score/$maxScore',
-                          style: AppTextStyles.body.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                            color: getBadgeColor(badge),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: getBadgeColor(badge),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            badge!.toUpperCase(),
-                            style: AppTextStyles.body.copyWith(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (score != null) ...[
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                AppStatPill(label: 'Best score', value: '$score', color: color),
+                AppStatPill(
+                  label: 'Badge',
+                  value: (badge ?? 'none').toUpperCase(),
+                  color: color,
+                ),
               ],
             ),
-          ),
-          // Play button
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: onTap,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.purple[300],
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: Text(
-                  'Play',
-                  style: AppTextStyles.buttonPrimary.copyWith(fontSize: 16),
-                ),
-              ),
-            ),
-          ),
+          ],
           const SizedBox(height: 16),
-          // Description
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(
-              description,
-              style: AppTextStyles.body.copyWith(
-                fontSize: 14,
-                color: Colors.black54,
-                height: 1.5,
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
+          ElevatedButton(onPressed: onTap, child: const Text('Open challenge')),
         ],
       ),
     );

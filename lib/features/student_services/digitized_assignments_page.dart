@@ -1,335 +1,191 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:lms_project/theme/app_text_styles.dart';
-import 'package:lms_project/theme/app_bottom_nav.dart';
-import 'package:lms_project/features/student_services/student_assignment_provider.dart';
-import 'package:lms_project/features/student_services/quiz_attempt_page.dart';
-import 'package:provider/provider.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import 'package:lms_project/features/student_services/quiz_attempt_page.dart';
+import 'package:lms_project/features/student_services/student_assignment_provider.dart';
+import 'package:lms_project/theme/app_bottom_nav.dart';
+import 'package:lms_project/theme/app_shell.dart';
+import 'package:lms_project/theme/app_theme.dart';
 
 class DigitizedAssignmentsPage extends StatelessWidget {
-  final String? expandAssignment;
-  
   const DigitizedAssignmentsPage({super.key, this.expandAssignment});
+
+  final String? expandAssignment;
 
   @override
   Widget build(BuildContext context) {
-    final assignmentProvider = context.read<StudentAssignmentProvider>();
+    final assignments = context.read<StudentAssignmentProvider>();
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFFFF9E6),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black87),
-        title: Text('Assignments', style: AppTextStyles.h1Teal),
-      ),
-      body: StreamBuilder<List<Map<String, dynamic>>>(
-        stream: assignmentProvider.getPublishedAssignments(),
+    return AppPageScaffold(
+      title: 'Assignments',
+      subtitle: 'Quizzes, worksheets, and lessons arranged with less clutter.',
+      bottomNavigationBar: const AppBottomNavBar(currentIndex: 3),
+      child: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: assignments.getPublishedAssignments(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const AppSurfaceCard(
+              child: Center(child: CircularProgressIndicator()),
+            );
           }
 
           if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Error loading assignments',
-                      style: AppTextStyles.body.copyWith(fontSize: 18),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${snapshot.error}',
-                      style: AppTextStyles.body.copyWith(fontSize: 14, color: Colors.black54),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
+            return AppEmptyState(
+              icon: Icons.error_outline_rounded,
+              title: 'Unable to load assignments',
+              message: '${snapshot.error}',
             );
           }
 
-          final assignments = snapshot.data ?? [];
-
-          if (assignments.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.assignment_outlined, size: 64, color: Colors.grey[400]),
-                    const SizedBox(height: 16),
-                    Text(
-                      'No assignments available',
-                      style: AppTextStyles.body.copyWith(
-                        fontSize: 18,
-                        color: Colors.black54,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Check back later for new assignments',
-                      style: AppTextStyles.body.copyWith(
-                        fontSize: 14,
-                        color: Colors.black38,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          final allAssignments = snapshot.data ?? [];
+          if (allAssignments.isEmpty) {
+            return const AppEmptyState(
+              icon: Icons.assignment_late_rounded,
+              title: 'No assignments right now',
+              message:
+                  'Check back later for new lessons, quizzes, and worksheet tasks.',
             );
           }
 
-          // Group assignments by type
-          final quizzes = assignments.where((a) => a['assignmentType'] == 'Quiz').toList();
-          final worksheets = assignments.where((a) => a['assignmentType'] == 'Worksheet').toList();
-          final lessons = assignments.where((a) => a['assignmentType'] == 'Lesson').toList();
+          final quizzes = allAssignments
+              .where((a) => a['assignmentType'] == 'Quiz')
+              .toList();
+          final worksheets = allAssignments
+              .where((a) => a['assignmentType'] == 'Worksheet')
+              .toList();
+          final lessons = allAssignments
+              .where((a) => a['assignmentType'] == 'Lesson')
+              .toList();
 
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (quizzes.isNotEmpty) ...[
-                  Text('Quizzes', style: AppTextStyles.h1Purple.copyWith(fontSize: 18)),
-                  const SizedBox(height: 8),
-                  ...quizzes.map((assignment) => _QuizAssignmentTile(
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (quizzes.isNotEmpty) ...[
+                const AppSectionTitle('Quizzes'),
+                const SizedBox(height: 10),
+                ...quizzes.map(
+                  (assignment) => _QuizCard(
                     assignment: assignment,
                     initiallyExpanded: expandAssignment == assignment['title'],
-                  )),
-                  const SizedBox(height: 16),
-                ],
-                if (worksheets.isNotEmpty) ...[
-                  Text('Worksheets', style: AppTextStyles.h1Purple.copyWith(fontSize: 18)),
-                  const SizedBox(height: 8),
-                  ...worksheets.map((assignment) => _WorksheetAssignmentTile(
-                    assignment: assignment,
-                    initiallyExpanded: expandAssignment == assignment['title'],
-                  )),
-                  const SizedBox(height: 16),
-                ],
-                if (lessons.isNotEmpty) ...[
-                  Text('Lessons', style: AppTextStyles.h1Purple.copyWith(fontSize: 18)),
-                  const SizedBox(height: 8),
-                  ...lessons.map((assignment) => _LessonAssignmentTile(
-                    assignment: assignment,
-                    initiallyExpanded: expandAssignment == assignment['title'],
-                  )),
-                  const SizedBox(height: 16),
-                ],
+                  ),
+                ),
                 const SizedBox(height: 16),
-                StreamBuilder<List<Map<String, dynamic>>>(
-                  stream: assignmentProvider.getMyQuizSubmissions(),
-                  builder: (context, submissionsSnapshot) {
-                    final submissions = submissionsSnapshot.data ?? [];
-                    if (submissions.isEmpty) {
-                      return const SizedBox.shrink();
-                    }
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Recent Submissions', style: AppTextStyles.h1Purple.copyWith(fontSize: 18)),
-                        const SizedBox(height: 8),
-                        ...submissions.take(5).map((submission) => _SubmissionTile(
-                          submission: submission,
-                        )),
-                      ],
-                    );
-                  },
+              ],
+              if (worksheets.isNotEmpty) ...[
+                const AppSectionTitle('Worksheets'),
+                const SizedBox(height: 10),
+                ...worksheets.map(
+                  (assignment) => _WorksheetCard(
+                    assignment: assignment,
+                    initiallyExpanded: expandAssignment == assignment['title'],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (lessons.isNotEmpty) ...[
+                const AppSectionTitle('Lessons'),
+                const SizedBox(height: 10),
+                ...lessons.map(
+                  (assignment) => _LessonCard(
+                    assignment: assignment,
+                    initiallyExpanded: expandAssignment == assignment['title'],
+                  ),
                 ),
               ],
-            ),
+            ],
           );
         },
       ),
-      bottomNavigationBar: const AppBottomNavBar(currentIndex: 3),
     );
   }
 }
 
-class _QuizAssignmentTile extends StatefulWidget {
+class _QuizCard extends StatefulWidget {
+  const _QuizCard({required this.assignment, required this.initiallyExpanded});
+
   final Map<String, dynamic> assignment;
   final bool initiallyExpanded;
 
-  const _QuizAssignmentTile({
-    required this.assignment,
-    this.initiallyExpanded = false,
-  });
-
   @override
-  State<_QuizAssignmentTile> createState() => _QuizAssignmentTileState();
+  State<_QuizCard> createState() => _QuizCardState();
 }
 
-class _QuizAssignmentTileState extends State<_QuizAssignmentTile> {
-  bool _isExpanded = false;
-  Map<String, dynamic>? _quizScore;
+class _QuizCardState extends State<_QuizCard> {
+  bool expanded = false;
+  Map<String, dynamic>? score;
 
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.initiallyExpanded;
-    _loadQuizScore();
+    expanded = widget.initiallyExpanded;
+    _loadScore();
   }
 
-  Future<void> _loadQuizScore() async {
+  Future<void> _loadScore() async {
     final provider = context.read<StudentAssignmentProvider>();
     final assignmentId = widget.assignment['id'] as String? ?? '';
-    final score = await provider.getQuizScore(assignmentId);
-    if (mounted) {
-      setState(() {
-        _quizScore = score;
-      });
-    }
-  }
-
-  String _formatDueDate(dynamic submissionDate) {
-    if (submissionDate == null) return 'No due date';
-    try {
-      Timestamp timestamp;
-      if (submissionDate is Timestamp) {
-        timestamp = submissionDate;
-      } else {
-        return 'Invalid date';
-      }
-      final date = timestamp.toDate();
-      return DateFormat('MMM dd, yyyy').format(date);
-    } catch (e) {
-      return 'Invalid date';
-    }
+    final result = await provider.getQuizScore(assignmentId);
+    if (!mounted) return;
+    setState(() => score = result);
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.assignment['title'] as String? ?? 'Untitled Quiz';
-    final submissionDate = widget.assignment['submissionDate'];
-    final hasAttempted = _quizScore != null;
-    final score = _quizScore?['score'] as int?;
-    final total = _quizScore?['totalQuestions'] as int?;
-    final percentage = _quizScore?['percentage'] as double?;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    final title = widget.assignment['title'] as String? ?? 'Quiz';
+    final dueDate = _formatDate(widget.assignment['submissionDate']);
+    final hasAttempted = score != null;
+    return AppSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 12),
       child: Column(
         children: [
           ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.blue[50],
-              child: Icon(Icons.quiz, color: Colors.blue[600]),
+            contentPadding: EdgeInsets.zero,
+            leading: _leadingIcon(Icons.quiz_rounded, AppColors.primary),
+            title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            subtitle: Text(
+              hasAttempted
+                  ? 'Completed • ${score?['score'] ?? 0}/${score?['totalQuestions'] ?? 0}'
+                  : 'Due $dueDate',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.mutedInk),
             ),
-            title: Text(
-              title,
-              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+            trailing: Icon(
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
             ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Due: ${_formatDueDate(submissionDate)}',
-                  style: AppTextStyles.body.copyWith(fontSize: 13, color: Colors.black54),
-                ),
-                if (hasAttempted && score != null && total != null)
-                  Text(
-                    'Score: $score/$total (${percentage?.toStringAsFixed(1)}%)',
-                    style: AppTextStyles.body.copyWith(
-                      fontSize: 13,
-                      color: percentage! >= 80
-                          ? Colors.green[700]
-                          : percentage >= 60
-                              ? Colors.blue[700]
-                              : Colors.orange[700],
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-              ],
-            ),
-            trailing: hasAttempted
-                ? Icon(Icons.check_circle, color: Colors.green[600])
-                : Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
-            onTap: () {
-              setState(() {
-                _isExpanded = !_isExpanded;
-              });
-            },
+            onTap: () => setState(() => expanded = !expanded),
           ),
-          if (_isExpanded) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (widget.assignment['message'] != null &&
-                      (widget.assignment['message'] as String).isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.purple[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.deepPurple[200]!),
-                      ),
-                      child: Text(
-                        widget.assignment['message'] as String,
-                        style: AppTextStyles.body.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: Colors.deepPurple[900],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: hasAttempted
-                          ? null
-                          : () async {
-                              final result = await Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (context) => QuizAttemptPage(
-                                    assignment: widget.assignment,
-                                  ),
-                                ),
-                              );
-                              if (result == true && mounted) {
-                                await _loadQuizScore();
-                              }
-                            },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: hasAttempted ? Colors.grey[300] : Colors.blue[400],
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        hasAttempted ? 'Already Attempted' : 'Start Quiz',
-                        style: AppTextStyles.buttonPrimary,
-                      ),
-                    ),
-                  ),
-                ],
+          if (expanded) ...[
+            const Divider(),
+            if ((widget.assignment['message'] as String?)?.isNotEmpty ?? false)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text(
+                  widget.assignment['message'] as String,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
+                ),
               ),
+            ElevatedButton(
+              onPressed: hasAttempted
+                  ? null
+                  : () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              QuizAttemptPage(assignment: widget.assignment),
+                        ),
+                      );
+                      _loadScore();
+                    },
+              child: Text(hasAttempted ? 'Already submitted' : 'Start quiz'),
             ),
           ],
         ],
@@ -338,326 +194,121 @@ class _QuizAssignmentTileState extends State<_QuizAssignmentTile> {
   }
 }
 
-class _WorksheetAssignmentTile extends StatefulWidget {
+class _WorksheetCard extends StatefulWidget {
+  const _WorksheetCard({
+    required this.assignment,
+    required this.initiallyExpanded,
+  });
+
   final Map<String, dynamic> assignment;
   final bool initiallyExpanded;
 
-  const _WorksheetAssignmentTile({
-    required this.assignment,
-    this.initiallyExpanded = false,
-  });
-
   @override
-  State<_WorksheetAssignmentTile> createState() => _WorksheetAssignmentTileState();
+  State<_WorksheetCard> createState() => _WorksheetCardState();
 }
 
-class _WorksheetAssignmentTileState extends State<_WorksheetAssignmentTile> {
-  bool _isExpanded = false;
-  bool _isSubmitting = false;
-  bool _hasSubmitted = false;
-  String? _existingFileName;
-  String? _selectedFilePath;
-  String? _selectedFileName;
+class _WorksheetCardState extends State<_WorksheetCard> {
+  bool expanded = false;
+  Map<String, dynamic>? submission;
+  bool uploading = false;
 
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.initiallyExpanded;
-    _loadExistingSubmission();
+    expanded = widget.initiallyExpanded;
+    _loadSubmission();
   }
 
-  String _formatDueDate(dynamic submissionDate) {
-    if (submissionDate == null) return 'No due date';
-    try {
-      Timestamp timestamp;
-      if (submissionDate is Timestamp) {
-        timestamp = submissionDate;
-      } else {
-        return 'Invalid date';
-      }
-      final date = timestamp.toDate();
-      return DateFormat('MMM dd, yyyy').format(date);
-    } catch (e) {
-      return 'Invalid date';
-    }
-  }
-
-  Future<void> _loadExistingSubmission() async {
+  Future<void> _loadSubmission() async {
     final provider = context.read<StudentAssignmentProvider>();
     final assignmentId = widget.assignment['id'] as String? ?? '';
-    if (assignmentId.isEmpty) return;
-
-    final submission =
-        await provider.getWorksheetSubmission(assignmentId);
+    final result = await provider.getWorksheetSubmission(assignmentId);
     if (!mounted) return;
-
-    if (submission != null) {
-      setState(() {
-        _hasSubmitted = true;
-        _existingFileName = submission['fileName'] as String?;
-      });
-    }
+    setState(() => submission = result);
   }
 
-  Future<void> _pickFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      withReadStream: false,
-      allowMultiple: false,
-    );
+  Future<void> _pickAndUpload() async {
+    final provider = context.read<StudentAssignmentProvider>();
+    final result = await FilePicker.platform.pickFiles(withData: false);
+    if (result == null || result.files.single.path == null) return;
 
-    if (result == null || result.files.isEmpty) return;
-
-    final file = result.files.first;
-    if (file.path == null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to access selected file path')),
-      );
-      return;
-    }
-
-    setState(() {
-      _selectedFilePath = file.path;
-      _selectedFileName = file.name;
-    });
-  }
-
-  Future<void> _submitWorksheet() async {
-    if (_selectedFilePath == null || _selectedFileName == null) return;
-
+    setState(() => uploading = true);
     final assignmentId = widget.assignment['id'] as String? ?? '';
     final teacherId = widget.assignment['teacherId'] as String? ?? '';
-    if (assignmentId.isEmpty || teacherId.isEmpty) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to submit: assignment information missing'),
-        ),
-      );
-      return;
-    }
 
-    setState(() {
-      _isSubmitting = true;
-    });
-
-    final provider = context.read<StudentAssignmentProvider>();
-    final result = await provider.submitWorksheet(
+    final uploaded = await provider.submitWorksheet(
       assignmentId: assignmentId,
       teacherId: teacherId,
-      localPath: _selectedFilePath!,
-      fileName: _selectedFileName!,
+      localPath: result.files.single.path!,
+      fileName: result.files.single.name,
     );
 
     if (!mounted) return;
+    setState(() => uploading = false);
 
-    setState(() {
-      _isSubmitting = false;
-    });
-
-    if (result != null) {
-      setState(() {
-        _hasSubmitted = true;
-        _existingFileName = _selectedFileName;
-        _selectedFileName = null;
-        _selectedFilePath = null;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Worksheet submitted!')),
-      );
-    } else {
-      final error = provider.error ?? 'Failed to submit worksheet';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error)),
-      );
+    if (uploaded != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Worksheet submitted.')));
+      _loadSubmission();
+      return;
     }
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(provider.error ?? 'Upload failed.')));
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.assignment['title'] as String? ?? 'Untitled Worksheet';
-    final submissionDate = widget.assignment['submissionDate'];
-    final content = widget.assignment['content'] as String? ?? '';
-    final message = widget.assignment['message'] as String? ?? '';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    final title = widget.assignment['title'] as String? ?? 'Worksheet';
+    final dueDate = _formatDate(widget.assignment['submissionDate']);
+    return AppSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 12),
       child: Column(
         children: [
           ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.teal[50],
-              child: Icon(Icons.description_outlined, color: Colors.teal[600]),
+            contentPadding: EdgeInsets.zero,
+            leading: _leadingIcon(
+              Icons.description_rounded,
+              AppColors.secondary,
             ),
-            title: Text(
-              title,
-              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
-            ),
+            title: Text(title, style: Theme.of(context).textTheme.titleMedium),
             subtitle: Text(
-              'Due: ${_formatDueDate(submissionDate)}',
-              style: AppTextStyles.body.copyWith(fontSize: 13, color: Colors.black54),
+              submission == null ? 'Due $dueDate' : 'Submitted',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.mutedInk),
             ),
-            trailing: Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
-            onTap: () {
-              setState(() {
-                _isExpanded = !_isExpanded;
-              });
-            },
+            trailing: Icon(
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
+            ),
+            onTap: () => setState(() => expanded = !expanded),
           ),
-          if (_isExpanded) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (message.isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.purple[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.deepPurple[200]!),
-                      ),
-                      child: Text(
-                        message,
-                        style: AppTextStyles.body.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: Colors.deepPurple[900],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (content.isNotEmpty) ...[
-                    Text(
-                      'Content:',
-                      style: AppTextStyles.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.grey[300]!),
-                      ),
-                      child: Text(
-                        content,
-                        style: AppTextStyles.body.copyWith(fontSize: 14),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  if (_hasSubmitted) ...[
-                    Row(
-                      children: [
-                        Icon(Icons.check_circle, color: Colors.green[600]),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            _existingFileName != null
-                                ? 'Submitted: $_existingFileName'
-                                : 'Worksheet already submitted',
-                            style: AppTextStyles.body.copyWith(
-                              fontSize: 13,
-                              color: Colors.green[800],
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ] else ...[
-                    Text(
-                      'Submit your completed worksheet as a file from your phone.',
-                      style: AppTextStyles.body.copyWith(
-                        fontSize: 13,
-                        color: Colors.black54,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _isSubmitting ? null : _pickFile,
-                            icon: const Icon(Icons.upload_file),
-                            label: Text(
-                              _selectedFileName == null
-                                  ? 'Upload file'
-                                  : 'Change file',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_selectedFileName != null) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          const Icon(Icons.insert_drive_file,
-                              size: 18, color: Colors.black54),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              _selectedFileName!,
-                              style: AppTextStyles.body.copyWith(
-                                fontSize: 13,
-                                color: Colors.black87,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: _isSubmitting ? null : _submitWorksheet,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.teal[400],
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: _isSubmitting
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    valueColor:
-                                        AlwaysStoppedAnimation(Colors.white),
-                                  ),
-                                )
-                              : Text(
-                                  'Submit worksheet',
-                                  style: AppTextStyles.buttonPrimary,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ],
+          if (expanded) ...[
+            const Divider(),
+            if ((widget.assignment['message'] as String?)?.isNotEmpty ?? false)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text(
+                  widget.assignment['message'] as String,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
+                ),
+              ),
+            ElevatedButton(
+              onPressed: submission != null || uploading
+                  ? null
+                  : _pickAndUpload,
+              child: Text(
+                submission != null
+                    ? 'Submitted'
+                    : uploading
+                    ? 'Uploading...'
+                    : 'Upload worksheet',
               ),
             ),
           ],
@@ -667,119 +318,63 @@ class _WorksheetAssignmentTileState extends State<_WorksheetAssignmentTile> {
   }
 }
 
-class _LessonAssignmentTile extends StatefulWidget {
+class _LessonCard extends StatefulWidget {
+  const _LessonCard({
+    required this.assignment,
+    required this.initiallyExpanded,
+  });
+
   final Map<String, dynamic> assignment;
   final bool initiallyExpanded;
 
-  const _LessonAssignmentTile({
-    required this.assignment,
-    this.initiallyExpanded = false,
-  });
-
   @override
-  State<_LessonAssignmentTile> createState() => _LessonAssignmentTileState();
+  State<_LessonCard> createState() => _LessonCardState();
 }
 
-class _LessonAssignmentTileState extends State<_LessonAssignmentTile> {
-  bool _isExpanded = false;
+class _LessonCardState extends State<_LessonCard> {
+  bool expanded = false;
 
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.initiallyExpanded;
+    expanded = widget.initiallyExpanded;
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.assignment['title'] as String? ?? 'Untitled Lesson';
-    final content = widget.assignment['content'] as String? ?? '';
-    final message = widget.assignment['message'] as String? ?? '';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
+    final title = widget.assignment['title'] as String? ?? 'Lesson';
+    final content =
+        widget.assignment['message'] as String? ??
+        widget.assignment['content'] as String? ??
+        'No lesson notes yet.';
+    return AppSurfaceCard(
+      margin: const EdgeInsets.only(bottom: 12),
       child: Column(
         children: [
           ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.purple[50],
-              child: Icon(Icons.bookmark, color: Colors.purple[600]),
+            contentPadding: EdgeInsets.zero,
+            leading: _leadingIcon(Icons.play_lesson_rounded, AppColors.primary),
+            title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            subtitle: Text(
+              'Tap to read',
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.mutedInk),
             ),
-            title: Text(
-              title,
-              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+            trailing: Icon(
+              expanded
+                  ? Icons.keyboard_arrow_up_rounded
+                  : Icons.keyboard_arrow_down_rounded,
             ),
-            subtitle: const Text(
-              'Lesson - View only',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-            trailing: Icon(_isExpanded ? Icons.expand_less : Icons.expand_more),
-            onTap: () {
-              setState(() {
-                _isExpanded = !_isExpanded;
-              });
-            },
+            onTap: () => setState(() => expanded = !expanded),
           ),
-          if (_isExpanded) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (message.isNotEmpty) ...[
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.purple[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.deepPurple[200]!),
-                      ),
-                      child: Text(
-                        message,
-                        style: AppTextStyles.body.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: Colors.deepPurple[900],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (content.isNotEmpty) ...[
-                    Text(
-                      'Content:',
-                      style: AppTextStyles.body.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey[50],
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.grey[300]!),
-                      ),
-                      child: Text(
-                        content,
-                        style: AppTextStyles.body.copyWith(fontSize: 14),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+          if (expanded) ...[
+            const Divider(),
+            Text(
+              content,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
             ),
           ],
         ],
@@ -788,98 +383,19 @@ class _LessonAssignmentTileState extends State<_LessonAssignmentTile> {
   }
 }
 
-class _SubmissionTile extends StatelessWidget {
-  final Map<String, dynamic> submission;
+Widget _leadingIcon(IconData icon, Color color) {
+  return Container(
+    width: 48,
+    height: 48,
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Icon(icon, color: color),
+  );
+}
 
-  const _SubmissionTile({required this.submission});
-
-  String _formatDate(dynamic submittedAt) {
-    if (submittedAt == null) return 'Unknown date';
-    try {
-      Timestamp timestamp;
-      if (submittedAt is Timestamp) {
-        timestamp = submittedAt;
-      } else {
-        return 'Invalid date';
-      }
-      final date = timestamp.toDate();
-      final now = DateTime.now();
-      final difference = now.difference(date);
-
-      if (difference.inDays == 0) {
-        return 'Submitted today';
-      } else if (difference.inDays == 1) {
-        return 'Submitted yesterday';
-      } else {
-        return 'Submitted ${difference.inDays} days ago';
-      }
-    } catch (e) {
-      return 'Invalid date';
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final assignmentId = submission['assignmentId'] as String? ?? '';
-    final score = submission['score'] as int?;
-    final total = submission['totalQuestions'] as int?;
-    final percentage = submission['percentage'] as double?;
-    final submittedAt = submission['submittedAt'];
-
-    return FutureBuilder<Map<String, dynamic>?>(
-      future: context.read<StudentAssignmentProvider>().getAssignment(assignmentId),
-      builder: (context, snapshot) {
-        final assignment = snapshot.data;
-        final title = assignment?['title'] as String? ?? 'Quiz';
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 8,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.purple[50],
-              child: Icon(Icons.check_circle_outline, color: Colors.purple[600]),
-            ),
-            title: Text(
-              title,
-              style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _formatDate(submittedAt),
-                  style: AppTextStyles.body.copyWith(fontSize: 13, color: Colors.black54),
-                ),
-                if (score != null && total != null)
-                  Text(
-                    'Score: $score/$total (${percentage?.toStringAsFixed(1)}%)',
-                    style: AppTextStyles.body.copyWith(
-                      fontSize: 13,
-                      color: percentage! >= 80
-                          ? Colors.green[700]
-                          : percentage >= 60
-                              ? Colors.blue[700]
-                              : Colors.orange[700],
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-              ],
-            ),
-            trailing: const Icon(Icons.chevron_right_rounded),
-          ),
-        );
-      },
-    );
-  }
+String _formatDate(dynamic value) {
+  if (value is! Timestamp) return 'soon';
+  return DateFormat('MMM dd, yyyy').format(value.toDate());
 }

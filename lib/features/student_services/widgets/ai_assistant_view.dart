@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:lms_project/features/student_services/gemini_provider.dart';
-import 'package:lms_project/theme/app_text_styles.dart';
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:provider/provider.dart';
 import 'package:typewritertext/typewritertext.dart';
+
+import 'package:lms_project/features/student_services/gemini_provider.dart';
+import 'package:lms_project/theme/app_shell.dart';
+import 'package:lms_project/theme/app_theme.dart';
 
 class AiAssistantView extends StatefulWidget {
   const AiAssistantView({
@@ -31,16 +33,12 @@ class _AiAssistantViewState extends State<AiAssistantView> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
-
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _messages.add(_ChatMessage(
-      text: widget.welcomeMessage,
-      isUser: false,
-    ));
+    _messages.add(_ChatMessage(text: widget.welcomeMessage, isUser: false));
   }
 
   @override
@@ -76,7 +74,7 @@ class _AiAssistantViewState extends State<AiAssistantView> {
     _scrollToBottom();
 
     String aiResponse = '';
-    final int aiMessageIndex = _messages.length;
+    final aiMessageIndex = _messages.length;
     setState(() {
       _messages.add(
         _ChatMessage(
@@ -95,7 +93,6 @@ class _AiAssistantViewState extends State<AiAssistantView> {
           _messages[aiMessageIndex] = _ChatMessage(
             text: aiResponse,
             isUser: false,
-            isLoading: false,
             isStreaming: true,
           );
         });
@@ -104,20 +101,16 @@ class _AiAssistantViewState extends State<AiAssistantView> {
     } catch (e) {
       setState(() {
         _messages[aiMessageIndex] = _ChatMessage(
-          text: 'Sorry, I encountered an error: ${e.toString()}',
+          text: 'Sorry, I encountered an error: $e',
           isUser: false,
-          isLoading: false,
-          isStreaming: false,
         );
       });
     } finally {
       setState(() {
-        if (aiResponse.isNotEmpty && aiMessageIndex < _messages.length) {
+        if (aiResponse.isNotEmpty) {
           _messages[aiMessageIndex] = _ChatMessage(
             text: aiResponse,
             isUser: false,
-            isLoading: false,
-            isStreaming: false,
           );
         }
         _isLoading = false;
@@ -128,36 +121,78 @@ class _AiAssistantViewState extends State<AiAssistantView> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFFF9E6),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(widget.title, style: AppTextStyles.h1Teal),
-        iconTheme: const IconThemeData(color: Colors.black87),
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.all(16),
-              itemCount: _messages.length,
-              itemBuilder: (context, index) {
-                return _AssistantBubble(
-                  message: _messages[index],
-                  typingLabel: widget.typingLabel,
-                  connectingLabel: widget.connectingLabel,
-                );
-              },
+      backgroundColor: Colors.transparent,
+      body: Container(
+        decoration: const BoxDecoration(gradient: AppColors.pageGradient),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: Column(
+              children: [
+                AppSurfaceCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          gradient: AppColors.heroGradient,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Icon(
+                          Icons.auto_awesome_rounded,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.title,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              widget.welcomeMessage,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: AppColors.mutedInk),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    itemCount: _messages.length,
+                    itemBuilder: (context, index) {
+                      return _AssistantBubble(
+                        message: _messages[index],
+                        typingLabel: widget.typingLabel,
+                        connectingLabel: widget.connectingLabel,
+                      );
+                    },
+                  ),
+                ),
+                _ChatComposer(
+                  controller: _messageController,
+                  onSend: _sendMessage,
+                  isLoading: _isLoading,
+                  hintText: _isLoading
+                      ? 'AI is responding...'
+                      : widget.hintText,
+                ),
+              ],
             ),
           ),
-          _ChatComposer(
-            controller: _messageController,
-            onSend: _sendMessage,
-            isLoading: _isLoading,
-            hintText: _isLoading ? 'AI is responding...' : widget.hintText,
-          ),
-        ],
+        ),
       ),
       bottomNavigationBar: widget.bottomNavigation,
     );
@@ -165,17 +200,17 @@ class _AiAssistantViewState extends State<AiAssistantView> {
 }
 
 class _ChatMessage {
-  final String text;
-  final bool isUser;
-  final bool isLoading;
-  final bool isStreaming;
-
   _ChatMessage({
     required this.text,
     required this.isUser,
     this.isLoading = false,
     this.isStreaming = false,
   });
+
+  final String text;
+  final bool isUser;
+  final bool isLoading;
+  final bool isStreaming;
 }
 
 class _AssistantBubble extends StatelessWidget {
@@ -191,85 +226,84 @@ class _AssistantBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bg = message.isUser ? Colors.purple[300] : Colors.white;
-    final color = message.isUser ? Colors.white : Colors.black87;
-    final align =
-        message.isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    final background = message.isUser
+        ? AppColors.primary
+        : Colors.white.withValues(alpha: 0.9);
+    final foreground = message.isUser ? Colors.white : AppColors.ink;
 
-    return Column(
-      crossAxisAlignment: align,
-      children: [
-        Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              if (!message.isUser)
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 4),
-                ),
-            ],
-          ),
-          child: message.isUser
-              ? Text(
-                  message.text,
-                  style: AppTextStyles.body.copyWith(color: color),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (message.isLoading && message.text.isEmpty)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor:
-                                  AlwaysStoppedAnimation<Color>(Colors.teal[400]!),
+    return Align(
+      alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 560),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x14000000),
+              blurRadius: 14,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: message.isUser
+            ? Text(
+                message.text,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: foreground),
+              )
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (message.isLoading && message.text.isEmpty)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              AppColors.primary,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            connectingLabel,
-                            style: AppTextStyles.body.copyWith(color: color),
-                          ),
-                        ],
-                      )
-                    else
-                      MarkdownBlock(
-                        data: message.text,
-                        selectable: true,
-                      ),
-                    if (message.isStreaming)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: TypeWriter.text(
-                          typingLabel,
-                          duration: const Duration(milliseconds: 35),
-                          repeat: true,
-                          style: AppTextStyles.body.copyWith(
-                            fontSize: 12,
-                            color: Colors.teal[300],
-                            fontStyle: FontStyle.italic,
-                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          connectingLabel,
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodyMedium?.copyWith(color: foreground),
+                        ),
+                      ],
+                    )
+                  else
+                    MarkdownBlock(data: message.text, selectable: true),
+                  if (message.isStreaming)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: TypeWriter.text(
+                        typingLabel,
+                        duration: const Duration(milliseconds: 35),
+                        repeat: true,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppColors.primary,
+                          fontStyle: FontStyle.italic,
                         ),
                       ),
-                  ],
-                ),
-        ),
-      ],
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }
 
-class _ChatComposer extends StatefulWidget {
+class _ChatComposer extends StatelessWidget {
   const _ChatComposer({
     required this.controller,
     required this.onSend,
@@ -283,57 +317,57 @@ class _ChatComposer extends StatefulWidget {
   final String hintText;
 
   @override
-  State<_ChatComposer> createState() => _ChatComposerState();
-}
-
-class _ChatComposerState extends State<_ChatComposer> {
-
-  @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
-      color: const Color(0xFFFFF9E6),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: widget.controller,
-              enabled: !widget.isLoading,
-              decoration: InputDecoration(
-                hintText: widget.hintText,
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  borderSide: BorderSide.none,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
+    return SafeArea(
+      top: false,
+      child: AppSurfaceCard(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: controller,
+                enabled: !isLoading,
+                onSubmitted: (_) => onSend(),
+                maxLines: null,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
                 ),
               ),
-              onSubmitted: (_) => widget.onSend(),
-              maxLines: null,
-              textCapitalization: TextCapitalization.sentences,
             ),
-          ),
-          const SizedBox(width: 10),
-          FloatingActionButton(
-            mini: true,
-            backgroundColor: widget.isLoading ? Colors.grey : Colors.teal[400],
-            onPressed: widget.isLoading ? null : widget.onSend,
-            child: widget.isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
-                  )
-                : const Icon(Icons.send, color: Colors.white),
-          ),
-        ],
+            const SizedBox(width: 8),
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: isLoading ? null : onSend,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: isLoading ? AppColors.line : AppColors.primary,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: isLoading
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.arrow_upward_rounded,
+                        color: Colors.white,
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
