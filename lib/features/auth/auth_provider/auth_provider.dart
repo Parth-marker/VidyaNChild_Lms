@@ -14,23 +14,30 @@ class AuthProvider extends ChangeNotifier {
     String name,
     String email,
     String password,
-    String accountType,
-  ) async {
+    String accountType, {
+    String? gradeStandard,
+    String? level,
+  }) async {
     try {
       final res = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
       if (res.user != null) {
+        final userDoc = <String, dynamic>{
+          'name': name,
+          'email': email,
+          'accountType': accountType,
+          'createdAt': Timestamp.now(),
+        };
+        if (accountType == 'student') {
+          userDoc['gradeStandard'] = gradeStandard ?? 'Grade 7';
+          userDoc['level'] = level ?? 'Level A';
+        }
         await FirebaseFirestore.instance
             .collection('users')
             .doc(res.user!.uid)
-            .set({
-              'name': name,
-              'email': email,
-              'accountType': accountType,
-              'createdAt': Timestamp.now(),
-            });
+            .set(userDoc);
         return true;
       }
       return false;

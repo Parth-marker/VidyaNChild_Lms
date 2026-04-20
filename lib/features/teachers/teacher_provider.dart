@@ -1,10 +1,15 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 class TeacherProvider extends ChangeNotifier {
   final _db = FirebaseFirestore.instance;
   final _auth = FirebaseAuth.instance;
+  final _storage = FirebaseStorage.instance;
 
   bool loading = false;
   bool saving = false;
@@ -14,6 +19,60 @@ class TeacherProvider extends ChangeNotifier {
   List<Map<String, dynamic>> analytics = [];
 
   String get _uid => _auth.currentUser?.uid ?? 'teacher-demo';
+
+  /// Strips keys that must not be written to Firestore (dialog / UI only).
+  static Map<String, dynamic> sanitizeAssignmentPayload(
+    Map<String, dynamic> raw,
+  ) {
+    final m = Map<String, dynamic>.from(raw);
+    m.remove('publish');
+    m.remove('localAttachmentPath');
+    m.remove('attachmentLocalName');
+    m.remove('pickedFileBytes');
+    m.remove('removeAttachment');
+    return m;
+  }
+
+  Future<void> removeAssignmentAttachments(String assignmentId) async {
+    await _db.collection('assignments').doc(assignmentId).update({
+      'attachmentUrl': FieldValue.delete(),
+      'attachmentFileName': FieldValue.delete(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Uploads a teacher-provided file for an assignment (worksheet/lesson material).
+  Future<String?> uploadAssignmentMaterial({
+    required String assignmentId,
+    required String fileName,
+    String? localPath,
+    Uint8List? fileBytes,
+  }) async {
+    if (localPath == null && fileBytes == null) return null;
+    try {
+      final ref = _storage
+          .ref()
+          .child('assignmentMaterials')
+          .child(_uid)
+          .child(assignmentId)
+          .child(fileName);
+
+      if (fileBytes != null) {
+        await ref.putData(fileBytes);
+      } else if (localPath != null) {
+        final file = File(localPath);
+        if (!await file.exists()) return null;
+        await ref.putFile(file);
+      } else {
+        return null;
+      }
+      return ref.getDownloadURL();
+    } catch (e) {
+      error = e.toString();
+      notifyListeners();
+      return null;
+    }
+  }
 
   List<Map<String, dynamic>> _asList(dynamic value) {
     return (value as List<dynamic>? ?? [])
@@ -76,7 +135,7 @@ class TeacherProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final assignmentData = {
-        ...payload,
+        ...sanitizeAssignmentPayload(payload),
         'teacherId': _uid,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -110,7 +169,7 @@ class TeacherProvider extends ChangeNotifier {
     notifyListeners();
     try {
       final assignmentData = {
-        ...payload,
+        ...sanitizeAssignmentPayload(payload),
         'updatedAt': FieldValue.serverTimestamp(),
       };
       

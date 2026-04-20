@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:lms_project/features/shared/academic_constants.dart';
+import 'package:lms_project/features/teachers/teacher_assignment_preview_page.dart';
 import 'package:lms_project/features/teachers/teacher_bottom_nav.dart';
 import 'package:lms_project/features/teachers/teacher_provider.dart';
 import 'package:lms_project/features/teachers/widgets/assignment_form_dialog.dart';
@@ -22,27 +26,93 @@ class _TeacherTasksPageState extends State<TeacherTasksPage> {
     context.read<TeacherProvider>().loadDashboard();
   }
 
+  Future<void> _commitAssignmentResult(
+    Map<String, dynamic> result, {
+    String? existingAssignmentId,
+  }) async {
+    final teacher = context.read<TeacherProvider>();
+    final localPath = result['localAttachmentPath'] as String?;
+    final bytes = result['pickedFileBytes'] as Uint8List?;
+    final fileName = result['attachmentLocalName'] as String?;
+    final mode = result['contentMode'] as String? ?? 'text';
+    final removeAttachment = result['removeAttachment'] == true;
+
+    final clean = TeacherProvider.sanitizeAssignmentPayload(
+      Map<String, dynamic>.from(result),
+    );
+
+    String? assignmentId;
+
+    if (existingAssignmentId != null) {
+      final ok = await teacher.updateAssignment(existingAssignmentId, clean);
+      if (!ok) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to update assignment.')),
+        );
+        return;
+      }
+      assignmentId = existingAssignmentId;
+      if (removeAttachment) {
+        await teacher.removeAssignmentAttachments(assignmentId);
+      }
+    } else {
+      assignmentId = await teacher.createAssignment(clean);
+      if (assignmentId == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to create assignment.')),
+        );
+        return;
+      }
+    }
+
+    if (mode == 'upload' &&
+        fileName != null &&
+        (localPath != null || bytes != null)) {
+      final url = await teacher.uploadAssignmentMaterial(
+        assignmentId: assignmentId,
+        fileName: fileName,
+        localPath: localPath,
+        fileBytes: bytes,
+      );
+      if (url != null) {
+        await teacher.updateAssignment(assignmentId, {
+          'attachmentUrl': url,
+          'attachmentFileName': fileName,
+        });
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Assignment saved, but the file upload failed. You can edit and retry.',
+            ),
+          ),
+        );
+      }
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result['publish'] == true
+              ? 'Assignment published.'
+              : existingAssignmentId != null
+                  ? 'Draft updated.'
+                  : 'Draft saved.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _showCreateDialog() async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (context) => const AssignmentFormDialog(),
     );
     if (result == null || !mounted) return;
-
-    final teacher = context.read<TeacherProvider>();
-    final assignmentId = await teacher.createAssignment(result);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          assignmentId != null
-              ? (result['publish'] == true
-                    ? 'Assignment published.'
-                    : 'Draft saved.')
-              : 'Failed to create assignment.',
-        ),
-      ),
-    );
+    await _commitAssignmentResult(result);
   }
 
   Future<void> _showEditDialog(Map<String, dynamic> assignment) async {
@@ -52,18 +122,18 @@ class _TeacherTasksPageState extends State<TeacherTasksPage> {
     );
     if (result == null || !mounted) return;
 
-    final teacher = context.read<TeacherProvider>();
     final assignmentId = assignment['id'] as String? ?? '';
-    final success = await teacher.updateAssignment(assignmentId, result);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          success
-              ? (result['publish'] == true
-                    ? 'Assignment published.'
-                    : 'Draft updated.')
-              : 'Failed to update assignment.',
+    await _commitAssignmentResult(result, existingAssignmentId: assignmentId);
+  }
+
+  void _openPreview(Map<String, dynamic> assignment) {
+    final id = assignment['id'] as String? ?? '';
+    if (id.isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TeacherAssignmentPreviewPage(
+          assignmentId: id,
+          initial: assignment,
         ),
       ),
     );
@@ -117,7 +187,7 @@ class _TeacherTasksPageState extends State<TeacherTasksPage> {
                 const AppSectionTitle('Create something new'),
                 const SizedBox(height: 8),
                 Text(
-                  'Start a worksheet, quiz, or lesson with the redesigned assignment dialog.',
+                  'Start a worksheet or lesson. Choose text instructions or upload a file for students.',
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
@@ -152,7 +222,9 @@ class _TeacherTasksPageState extends State<TeacherTasksPage> {
                       subtitle: draft['assignmentType'] as String? ?? 'Draft',
                       icon: Icons.edit_note_rounded,
                       accent: AppColors.secondary,
-                      onTap: () => _showEditDialog(draft),
+                      onPreview: () => _openPreview(draft),
+                      onEdit: () => _showEditDialog(draft),
+                      onSubmissions: null,
                       onDelete: () => _deleteAssignment(
                         draft['id'] as String? ?? '',
                         'draft',
@@ -182,33 +254,91 @@ class _TeacherTasksPageState extends State<TeacherTasksPage> {
                             'Once work goes live, it will be listed here with quick actions.',
                       )
                     else
-                      ...published.map(
-                        (assignment) => _TaskTile(
-                          title: assignment['title'] as String? ?? 'Assignment',
-                          subtitle:
-                              assignment['assignmentType'] as String? ??
-                              'Published',
-                          icon: Icons.assignment_turned_in_rounded,
-                          accent: AppColors.primary,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => WorksheetSubmissionsPage(
-                                  assignmentId:
-                                      assignment['id'] as String? ?? '',
-                                  assignmentTitle:
-                                      assignment['title'] as String? ??
-                                      'Assignment',
-                                ),
-                              ),
-                            );
-                          },
-                          onDelete: () => _deleteAssignment(
-                            assignment['id'] as String? ?? '',
-                            'assignment',
+                      ...AcademicConstants.levels.map((levelLabel) {
+                        final items = published
+                            .where(
+                              (a) =>
+                                  (a['level'] as String? ??
+                                      AcademicConstants.defaultLevel) ==
+                                  levelLabel,
+                            )
+                            .toList();
+                        return Theme(
+                          data: Theme.of(context).copyWith(
+                            dividerColor: Colors.transparent,
                           ),
-                        ),
-                      ),
+                          child: ExpansionTile(
+                            key: PageStorageKey<String>('level_$levelLabel'),
+                            tilePadding: EdgeInsets.zero,
+                            childrenPadding: const EdgeInsets.only(bottom: 4),
+                            title: Text(
+                              '$levelLabel (${items.length})',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              'Grade-tagged items stay visible in each band.',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: AppColors.mutedInk),
+                            ),
+                            children: [
+                              if (items.isEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Text(
+                                    'No published assignments for $levelLabel yet.',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: AppColors.mutedInk),
+                                  ),
+                                )
+                              else
+                                ...items.map(
+                                  (assignment) => _TaskTile(
+                                    title: assignment['title'] as String? ??
+                                        'Assignment',
+                                    subtitle:
+                                        '${assignment['assignmentType'] as String? ?? 'Work'} • ${assignment['gradeStandard'] as String? ?? AcademicConstants.defaultGrade}',
+                                    icon: Icons.assignment_turned_in_rounded,
+                                    accent: AppColors.primary,
+                                    onPreview: () => _openPreview(assignment),
+                                    onEdit: () => _showEditDialog(assignment),
+                                    onSubmissions:
+                                        assignment['assignmentType'] ==
+                                                'Worksheet'
+                                            ? () {
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        WorksheetSubmissionsPage(
+                                                      assignmentId:
+                                                          assignment['id']
+                                                              as String? ??
+                                                          '',
+                                                      assignmentTitle:
+                                                          assignment['title']
+                                                              as String? ??
+                                                          'Assignment',
+                                                    ),
+                                                  ),
+                                                );
+                                              }
+                                            : null,
+                                    onDelete: () => _deleteAssignment(
+                                      assignment['id'] as String? ?? '',
+                                      'assignment',
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
                   ],
                 ),
               );
@@ -226,7 +356,9 @@ class _TaskTile extends StatelessWidget {
     required this.subtitle,
     required this.icon,
     required this.accent,
-    required this.onTap,
+    required this.onPreview,
+    required this.onEdit,
+    this.onSubmissions,
     required this.onDelete,
   });
 
@@ -234,13 +366,16 @@ class _TaskTile extends StatelessWidget {
   final String subtitle;
   final IconData icon;
   final Color accent;
-  final VoidCallback onTap;
+  final VoidCallback onPreview;
+  final VoidCallback onEdit;
+  final VoidCallback? onSubmissions;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
+      onTap: onPreview,
       leading: Container(
         width: 48,
         height: 48,
@@ -261,10 +396,18 @@ class _TaskTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           IconButton(
-            onPressed: onTap,
-            icon: const Icon(Icons.chevron_right_rounded),
+            tooltip: 'Edit',
+            onPressed: onEdit,
+            icon: const Icon(Icons.edit_outlined),
           ),
+          if (onSubmissions != null)
+            IconButton(
+              tooltip: 'Submissions',
+              onPressed: onSubmissions,
+              icon: const Icon(Icons.rate_review_outlined),
+            ),
           IconButton(
+            tooltip: 'Delete',
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline_rounded),
           ),

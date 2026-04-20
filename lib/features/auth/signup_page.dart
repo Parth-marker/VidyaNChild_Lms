@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:lms_project/features/auth/auth_provider/auth_provider.dart';
+import 'package:lms_project/features/shared/academic_constants.dart';
 import 'package:lms_project/features/student_home/home_menu_page.dart';
 import 'package:lms_project/features/teachers/teacher_home_page.dart';
 import 'package:lms_project/theme/app_shell.dart';
@@ -23,6 +24,8 @@ class _SignUpPageState extends State<SignUpPage> {
   bool isStudent = true;
   bool obscurePassword = true;
   bool obscureConfirmPassword = true;
+  String _gradeStandard = AcademicConstants.defaultGrade;
+  String _level = AcademicConstants.defaultLevel;
 
   @override
   void dispose() {
@@ -49,6 +52,8 @@ class _SignUpPageState extends State<SignUpPage> {
       emailController.text.trim(),
       passwordController.text.trim(),
       accountType,
+      gradeStandard: isStudent ? _gradeStandard : null,
+      level: isStudent ? _level : null,
     );
 
     if (!mounted) return;
@@ -127,6 +132,59 @@ class _SignUpPageState extends State<SignUpPage> {
                               prefixIcon: Icon(Icons.alternate_email_rounded),
                             ),
                           ),
+                          if (isStudent) ...[
+                            const SizedBox(height: 14),
+                            Text(
+                              'Class standard & level',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              value: _gradeStandard,
+                              decoration: const InputDecoration(
+                                labelText: 'Grade',
+                              ),
+                              items: AcademicConstants.grades
+                                  .map(
+                                    (g) => DropdownMenuItem(
+                                      value: g,
+                                      child: Text(g),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: loading
+                                  ? null
+                                  : (v) {
+                                      if (v != null) {
+                                        setState(() => _gradeStandard = v);
+                                      }
+                                    },
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<String>(
+                              value: _level,
+                              decoration: const InputDecoration(
+                                labelText: 'Level',
+                              ),
+                              items: AcademicConstants.levels
+                                  .map(
+                                    (lv) => DropdownMenuItem(
+                                      value: lv,
+                                      child: Text(lv),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: loading
+                                  ? null
+                                  : (v) {
+                                      if (v != null) {
+                                        setState(() => _level = v);
+                                      }
+                                    },
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           TextField(
                             controller: passwordController,

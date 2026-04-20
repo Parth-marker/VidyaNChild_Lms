@@ -1,9 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import 'package:lms_project/features/auth/auth_provider/auth_provider.dart';
+import 'package:lms_project/features/auth/login_page.dart';
 import 'package:lms_project/features/games/quiz_storage.dart';
 import 'package:lms_project/features/student_home/search_results_page.dart';
 import 'package:lms_project/features/student_services/student_assignment_provider.dart';
@@ -19,25 +21,25 @@ class HomeMenuPage extends StatefulWidget {
 }
 
 class _HomeMenuPageState extends State<HomeMenuPage> {
+  Future<void> _logout() async {
+    final authProvider = context.read<AuthProvider>();
+    await authProvider.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+      (route) => false,
+    );
+  }
+
   Future<Map<String, dynamic>> _getLatestPuzzleScore() async {
-    final quickScore = await QuizStorage.getBestScore();
-    final quickTime = await QuizStorage.getBestTime();
-    final quickBadge = await QuizStorage.getBestBadge();
     final seqScore = await QuizStorage.getSequenceBestScore();
     final seqBadge = await QuizStorage.getSequenceBestBadge();
 
-    if (quickScore == null &&
-        quickTime == null &&
-        quickBadge == null &&
-        seqScore == null &&
-        seqBadge == null) {
+    if (seqScore == null && seqBadge == null) {
       return {};
     }
 
     return {
-      'quickScore': quickScore,
-      'quickTime': quickTime,
-      'quickBadge': quickBadge,
       'seqScore': seqScore,
       'seqBadge': seqBadge,
     };
@@ -65,7 +67,11 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
                   builder: (context, snapshot) {
                     final data = snapshot.data?.data() as Map<String, dynamic>?;
                     final userName = data?['name'] as String? ?? 'Student';
-                    return _StudentHero(userName: userName);
+                    return _StudentHero(
+                      userName: userName,
+                      email: currentUser.email ?? '',
+                      onLogout: _logout,
+                    );
                   },
                 ),
           const SizedBox(height: 16),
@@ -93,14 +99,6 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
                     const SizedBox(height: 14),
                     Row(
                       children: [
-                        Expanded(
-                          child: AppStatPill(
-                            label: 'Math Blitz',
-                            value: '${puzzleData['quickScore'] ?? 0} pts',
-                            color: AppColors.primary,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
                           child: AppStatPill(
                             label: 'Pattern Hunt',
@@ -178,9 +176,15 @@ class _HomeMenuPageState extends State<HomeMenuPage> {
 }
 
 class _StudentHero extends StatelessWidget {
-  const _StudentHero({required this.userName});
+  const _StudentHero({
+    required this.userName,
+    required this.email,
+    required this.onLogout,
+  });
 
   final String userName;
+  final String email;
+  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -201,32 +205,65 @@ class _StudentHero extends StatelessWidget {
               fontSize: 30,
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            'A simpler dashboard for today’s tasks, progress, and study support.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.92),
-            ),
-          ),
           const SizedBox(height: 18),
-          Row(
-            children: const [
-              Expanded(
-                child: AppStatPill(
-                  label: 'Focus',
-                  value: 'Learn',
-                  color: Colors.white,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.school_rounded,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: AppStatPill(
-                  label: 'Mode',
-                  value: 'Student',
-                  color: Color(0xFFFFD6B5),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        userName,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                TextButton(
+                  onPressed: onLogout,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  child: const Text(
+                    'Log out',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

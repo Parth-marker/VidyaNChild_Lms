@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:provider/provider.dart';
 import 'package:typewritertext/typewritertext.dart';
@@ -283,6 +284,27 @@ class _AssistantBubble extends StatelessWidget {
                     )
                   else
                     MarkdownBlock(data: message.text, selectable: true),
+                  if (!message.isLoading && message.text.trim().isNotEmpty)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: 'Copy response',
+                        icon: const Icon(Icons.copy_rounded, size: 20),
+                        color: AppColors.mutedInk,
+                        onPressed: () async {
+                          await Clipboard.setData(
+                            ClipboardData(text: message.text),
+                          );
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Response copied'),
+                              duration: Duration(milliseconds: 1200),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                   if (message.isStreaming)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),

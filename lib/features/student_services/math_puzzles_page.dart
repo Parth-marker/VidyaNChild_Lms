@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:lms_project/features/games/number_sequence_intro_page.dart';
 import 'package:lms_project/features/games/quiz_storage.dart';
-import 'package:lms_project/features/games/quick_math_challenge_page.dart';
 import 'package:lms_project/theme/app_bottom_nav.dart';
 import 'package:lms_project/theme/app_shell.dart';
 import 'package:lms_project/theme/app_theme.dart';
@@ -15,8 +14,6 @@ class MathPuzzlesPage extends StatefulWidget {
 }
 
 class _MathPuzzlesPageState extends State<MathPuzzlesPage> {
-  int? bestScore;
-  String? bestBadge;
   int? seqBestScore;
   String? seqBestBadge;
 
@@ -27,14 +24,10 @@ class _MathPuzzlesPageState extends State<MathPuzzlesPage> {
   }
 
   Future<void> _loadBestResult() async {
-    final score = await QuizStorage.getBestScore();
-    final badge = await QuizStorage.getBestBadge();
     final seqScore = await QuizStorage.getSequenceBestScore();
     final seqBadge = await QuizStorage.getSequenceBestBadge();
     if (!mounted) return;
     setState(() {
-      bestScore = score;
-      bestBadge = badge;
       seqBestScore = seqScore;
       seqBestBadge = seqBadge;
     });
@@ -61,23 +54,6 @@ class _MathPuzzlesPageState extends State<MathPuzzlesPage> {
                 ),
               ],
             ),
-          ),
-          _PuzzleCard(
-            title: 'Math Blitz',
-            description:
-                'Fast arithmetic rounds built for energy and accuracy.',
-            icon: Icons.flash_on_rounded,
-            color: AppColors.primary,
-            score: bestScore,
-            badge: bestBadge,
-            onTap: () async {
-              final result = await Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const QuickMathChallengePage(),
-                ),
-              );
-              if (result == true) _loadBestResult();
-            },
           ),
           _PuzzleCard(
             title: 'Pattern Hunt',

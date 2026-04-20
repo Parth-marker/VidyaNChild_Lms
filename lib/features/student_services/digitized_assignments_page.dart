@@ -3,12 +3,24 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:lms_project/features/student_services/quiz_attempt_page.dart';
 import 'package:lms_project/features/student_services/student_assignment_provider.dart';
 import 'package:lms_project/theme/app_bottom_nav.dart';
 import 'package:lms_project/theme/app_shell.dart';
 import 'package:lms_project/theme/app_theme.dart';
+
+Future<void> _openAssignmentUrl(BuildContext context, String url) async {
+  final uri = Uri.parse(url);
+  if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open link')),
+      );
+    }
+  }
+}
 
 class DigitizedAssignmentsPage extends StatelessWidget {
   const DigitizedAssignmentsPage({super.key, this.expandAssignment});
@@ -45,9 +57,9 @@ class DigitizedAssignmentsPage extends StatelessWidget {
           if (allAssignments.isEmpty) {
             return const AppEmptyState(
               icon: Icons.assignment_late_rounded,
-              title: 'No assignments right now',
+              title: 'No assignments for your grade & level',
               message:
-                  'Check back later for new lessons, quizzes, and worksheet tasks.',
+                  'Teachers publish work by class standard and level. Open Progress to confirm your grade and level match your class, or check back later.',
             );
           }
 
@@ -263,6 +275,9 @@ class _WorksheetCardState extends State<_WorksheetCard> {
   Widget build(BuildContext context) {
     final title = widget.assignment['title'] as String? ?? 'Worksheet';
     final dueDate = _formatDate(widget.assignment['submissionDate']);
+    final attachmentUrl = widget.assignment['attachmentUrl'] as String?;
+    final attachmentName =
+        widget.assignment['attachmentFileName'] as String? ?? 'Open material';
     return AppSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -289,11 +304,33 @@ class _WorksheetCardState extends State<_WorksheetCard> {
           ),
           if (expanded) ...[
             const Divider(),
+            if (attachmentUrl != null && attachmentUrl.trim().isNotEmpty) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => _openAssignmentUrl(context, attachmentUrl),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 20),
+                  label: Text(attachmentName),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             if ((widget.assignment['message'] as String?)?.isNotEmpty ?? false)
               Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: Text(
                   widget.assignment['message'] as String,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
+                ),
+              ),
+            if ((widget.assignment['content'] as String?)?.trim().isNotEmpty ??
+                false)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Text(
+                  widget.assignment['content'] as String,
                   style: Theme.of(
                     context,
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
@@ -308,7 +345,7 @@ class _WorksheetCardState extends State<_WorksheetCard> {
                     ? 'Submitted'
                     : uploading
                     ? 'Uploading...'
-                    : 'Upload worksheet',
+                    : 'Upload completed worksheet',
               ),
             ),
           ],
@@ -343,10 +380,16 @@ class _LessonCardState extends State<_LessonCard> {
   @override
   Widget build(BuildContext context) {
     final title = widget.assignment['title'] as String? ?? 'Lesson';
-    final content =
-        widget.assignment['message'] as String? ??
-        widget.assignment['content'] as String? ??
-        'No lesson notes yet.';
+    final message = (widget.assignment['message'] as String?)?.trim() ?? '';
+    final body = (widget.assignment['content'] as String?)?.trim() ?? '';
+    final lessonText = message.isNotEmpty
+        ? message
+        : body.isNotEmpty
+            ? body
+            : '';
+    final attachmentUrl = widget.assignment['attachmentUrl'] as String?;
+    final attachmentName =
+        widget.assignment['attachmentFileName'] as String? ?? 'Open material';
     return AppSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -370,12 +413,31 @@ class _LessonCardState extends State<_LessonCard> {
           ),
           if (expanded) ...[
             const Divider(),
-            Text(
-              content,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
-            ),
+            if (attachmentUrl != null && attachmentUrl.trim().isNotEmpty) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: () => _openAssignmentUrl(context, attachmentUrl),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 20),
+                  label: Text(attachmentName),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (lessonText.isNotEmpty)
+              Text(
+                lessonText,
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
+              )
+            else if (attachmentUrl == null || attachmentUrl.trim().isEmpty)
+              Text(
+                'No lesson notes yet.',
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
+              ),
           ],
         ],
       ),

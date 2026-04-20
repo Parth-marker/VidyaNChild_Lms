@@ -1,9 +1,11 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
-import 'dart:convert';
-import 'dart:io';
+import 'package:lms_project/features/shared/academic_constants.dart';
 import 'package:lms_project/features/teachers/widgets/quiz_question_builder.dart';
 
 class StudentAssignmentProvider extends ChangeNotifier {
@@ -22,49 +24,88 @@ class StudentAssignmentProvider extends ChangeNotifier {
   // Check if current user is the test student
   // bool get _isTestStudent => _email == 'parthvermablue@gmail.com';
 
-  // Get all published assignments
-  // For now, show all published assignments if user is test student
+  /// Published assignments matching the student's [gradeStandard] and [level]
+  /// on their user profile. Legacy assignments without those fields match
+  /// [AcademicConstants.defaultGrade] / [AcademicConstants.defaultLevel].
   Stream<List<Map<String, dynamic>>> getPublishedAssignments() {
-    // Reset stream if email changed (user switched)
     if (_cachedEmail != _email) {
       _assignmentsStream = null;
       _cachedEmail = _email;
     }
 
-    // Return cached stream if available
     if (_assignmentsStream != null) {
       return _assignmentsStream!;
     }
 
-    // if (!_isTestStudent) {
-    //   _assignmentsStream = Stream.value([]);
-    //   return _assignmentsStream!;
-    // }
+    final uid = _uid;
+    if (uid.isEmpty) {
+      _assignmentsStream = Stream.value([]);
+      return _assignmentsStream!;
+    }
 
-    // Create stream without orderBy to avoid index issues
-    // We'll sort manually in the map function
-    _assignmentsStream = _db
-        .collection('assignments')
-        .where('status', isEqualTo: 'published')
-        .snapshots()
-        .map((snap) {
-          final docs = snap.docs.map((d) {
-            final data = d.data();
-            return {...data, 'id': d.id};
-          }).toList();
+    _assignmentsStream = Stream<List<Map<String, dynamic>>>.multi((
+      controller,
+    ) {
+      Map<String, dynamic>? userData;
+      List<Map<String, dynamic>> raw = [];
 
-          // Sort manually by createdAt if available (newest first)
-          docs.sort((a, b) {
-            final aTime = a['createdAt'] as Timestamp?;
-            final bTime = b['createdAt'] as Timestamp?;
-            if (aTime == null && bTime == null) return 0;
-            if (aTime == null) return 1;
-            if (bTime == null) return -1;
-            return bTime.compareTo(aTime);
+      void emit() {
+        final g = userData?['gradeStandard'] as String?;
+        final lv = userData?['level'] as String?;
+        if (g == null ||
+            g.isEmpty ||
+            lv == null ||
+            lv.isEmpty) {
+          if (!controller.isClosed) controller.add([]);
+          return;
+        }
+
+        var list = raw
+            .map((e) => Map<String, dynamic>.from(e))
+            .where((a) {
+              final ag = a['gradeStandard'] as String? ??
+                  AcademicConstants.defaultGrade;
+              final al =
+                  a['level'] as String? ?? AcademicConstants.defaultLevel;
+              return ag == g && al == lv;
+            })
+            .toList();
+
+        list.sort((a, b) {
+          final aTime = a['createdAt'] as Timestamp?;
+          final bTime = b['createdAt'] as Timestamp?;
+          if (aTime == null && bTime == null) return 0;
+          if (aTime == null) return 1;
+          if (bTime == null) return -1;
+          return bTime.compareTo(aTime);
+        });
+
+        if (!controller.isClosed) controller.add(list);
+      }
+
+      final subUser = _db.collection('users').doc(uid).snapshots().listen((
+        snap,
+      ) {
+        userData = snap.data();
+        emit();
+      });
+      final subAssign = _db
+          .collection('assignments')
+          .where('status', isEqualTo: 'published')
+          .snapshots()
+          .listen((snap) {
+            raw = snap.docs.map((d) {
+              final data = d.data();
+              return {...data, 'id': d.id};
+            }).toList();
+            emit();
           });
 
-          return docs;
-        });
+      controller.onCancel = () {
+        subUser.cancel();
+        subAssign.cancel();
+      };
+    });
 
     return _assignmentsStream!;
   }
@@ -297,41 +338,15 @@ class StudentAssignmentProvider extends ChangeNotifier {
         });
   }
 
-  // Get top 2 recent published worksheets and lessons
+  /// Top 2 worksheets/lessons for the home feed, respecting grade & level.
   Stream<List<Map<String, dynamic>>> getRecentWorksheetsAndLessons() {
-    // if (!_isTestStudent) {
-    //   return Stream.value([]);
-    // }
-
-    return _db
-        .collection('assignments')
-        .where('status', isEqualTo: 'published')
-        .snapshots()
-        .map((snap) {
-          final docs = snap.docs.map((d) {
-            final data = d.data();
-            return {...data, 'id': d.id};
-          }).toList();
-
-          // Filter for Worksheets and Lessons only
-          final worksheetsAndLessons = docs.where((a) {
-            final type = a['assignmentType'] as String?;
-            return type == 'Worksheet' || type == 'Lesson';
-          }).toList();
-
-          // Sort manually by createdAt if available (newest first)
-          worksheetsAndLessons.sort((a, b) {
-            final aTime = a['createdAt'] as Timestamp?;
-            final bTime = b['createdAt'] as Timestamp?;
-            if (aTime == null && bTime == null) return 0;
-            if (aTime == null) return 1;
-            if (bTime == null) return -1;
-            return bTime.compareTo(aTime);
-          });
-
-          // Return top 2
-          return worksheetsAndLessons.take(2).toList();
-        });
+    return getPublishedAssignments().map((docs) {
+      final worksheetsAndLessons = docs.where((a) {
+        final type = a['assignmentType'] as String?;
+        return type == 'Worksheet' || type == 'Lesson';
+      }).toList();
+      return worksheetsAndLessons.take(2).toList();
+    });
   }
 
   // Get existing worksheet submission (if any) for current student

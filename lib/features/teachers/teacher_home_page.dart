@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:lms_project/features/auth/auth_provider/auth_provider.dart';
+import 'package:lms_project/features/auth/login_page.dart';
 import 'package:lms_project/features/teachers/teacher_bottom_nav.dart';
 import 'package:lms_project/features/teachers/teacher_provider.dart';
 import 'package:lms_project/features/teachers/teacher_search_results_page.dart';
@@ -18,6 +20,16 @@ class TeacherHomePage extends StatefulWidget {
 }
 
 class _TeacherHomePageState extends State<TeacherHomePage> {
+  Future<void> _logout() async {
+    final authProvider = context.read<AuthProvider>();
+    await authProvider.logout();
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+      (route) => false,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -49,7 +61,8 @@ class _TeacherHomePageState extends State<TeacherHomePage> {
                     final userName = data?['name'] as String? ?? 'Teacher';
                     return _TeacherHero(
                       userName: userName,
-                      drafts: teacher.drafts.length,
+                      email: currentUser.email ?? '',
+                      onLogout: _logout,
                     );
                   },
                 ),
@@ -100,7 +113,7 @@ class _TeacherHomePageState extends State<TeacherHomePage> {
                     icon: Icons.edit_note_rounded,
                     title: 'No drafts yet',
                     message:
-                        'Start a worksheet, quiz, or lesson and it will appear here.',
+                        'Start a worksheet or lesson and it will appear here.',
                   )
                 else
                   ...teacher.drafts
@@ -163,10 +176,15 @@ class _TeacherHomePageState extends State<TeacherHomePage> {
 }
 
 class _TeacherHero extends StatelessWidget {
-  const _TeacherHero({required this.userName, required this.drafts});
+  const _TeacherHero({
+    required this.userName,
+    required this.email,
+    required this.onLogout,
+  });
 
   final String userName;
-  final int drafts;
+  final String email;
+  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -187,32 +205,65 @@ class _TeacherHero extends StatelessWidget {
               fontSize: 30,
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            'A cleaner classroom dashboard built around planning, publishing, and progress.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Colors.white.withValues(alpha: 0.92),
-            ),
-          ),
           const SizedBox(height: 18),
-          Row(
-            children: [
-              const Expanded(
-                child: AppStatPill(
-                  label: 'Mode',
-                  value: 'Teacher',
-                  color: Colors.white,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.school_rounded,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppStatPill(
-                  label: 'Ready',
-                  value: '$drafts drafts',
-                  color: const Color(0xFFFFD6B5),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        userName,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                TextButton(
+                  onPressed: onLogout,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  child: const Text(
+                    'Log out',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

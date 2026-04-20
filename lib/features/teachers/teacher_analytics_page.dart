@@ -3,10 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:lms_project/features/auth/auth_provider/auth_provider.dart';
-import 'package:lms_project/features/auth/login_page.dart';
 import 'package:lms_project/features/teachers/teacher_bottom_nav.dart';
 import 'package:lms_project/features/teachers/teacher_provider.dart';
+import 'package:lms_project/features/teachers/widgets/teacher_student_worksheet_carousel.dart';
 import 'package:lms_project/theme/app_shell.dart';
 import 'package:lms_project/theme/app_theme.dart';
 
@@ -38,22 +37,6 @@ class _TeacherAnalyticsPageState extends State<TeacherAnalyticsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (currentUser != null)
-            StreamBuilder<DocumentSnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('users')
-                  .doc(currentUser.uid)
-                  .snapshots(),
-              builder: (context, snapshot) {
-                final data = snapshot.data?.data() as Map<String, dynamic>?;
-                final name = data?['name'] as String? ?? 'Teacher';
-                return _TeacherProfile(
-                  name: name,
-                  email: currentUser.email ?? '',
-                );
-              },
-            ),
-          const SizedBox(height: 16),
           AppSurfaceCard(
             margin: const EdgeInsets.only(bottom: 16),
             child: Row(
@@ -76,7 +59,7 @@ class _TeacherAnalyticsPageState extends State<TeacherAnalyticsPage> {
               ],
             ),
           ),
-          if (teacherId != null)
+          if (teacherId != null) ...[
             StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('quizSubmissions')
@@ -139,64 +122,9 @@ class _TeacherAnalyticsPageState extends State<TeacherAnalyticsPage> {
                 );
               },
             ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TeacherProfile extends StatelessWidget {
-  const _TeacherProfile({required this.name, required this.email});
-
-  final String name;
-  final String email;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppSurfaceCard(
-      child: Row(
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: AppColors.tertiary.withValues(alpha: 0.26),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Icon(
-              Icons.school_rounded,
-              color: AppColors.primary,
-              size: 30,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 4),
-                Text(
-                  email,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
-                ),
-              ],
-            ),
-          ),
-          TextButton(
-            onPressed: () async {
-              final authProvider = context.read<AuthProvider>();
-              await authProvider.logout();
-              if (!context.mounted) return;
-              Navigator.of(context).pushAndRemoveUntil(
-                MaterialPageRoute(builder: (_) => const LoginPage()),
-                (route) => false,
-              );
-            },
-            child: const Text('Log out'),
-          ),
+            const SizedBox(height: 16),
+            TeacherStudentWorksheetCarousel(teacherId: teacherId),
+          ],
         ],
       ),
     );
