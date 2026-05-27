@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:lms_project/theme/app_text_styles.dart';
 import 'package:lms_project/features/teachers/widgets/quiz_question_builder.dart';
 import 'package:intl/intl.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 
 class AssignmentFormDialog extends StatefulWidget {
   final Map<String, dynamic>? assignment;
@@ -25,6 +27,12 @@ class _AssignmentFormDialogState extends State<AssignmentFormDialog> {
   List<QuizQuestion>? _quizQuestions;
   GlobalKey<QuizQuestionBuilderState>? _quizBuilderKey;
 
+  // Optional file attachment that students can open.
+  Uint8List? _attachmentBytes;
+  String? _attachmentName;
+  String? _attachmentContentType;
+  String? _existingAttachmentName;
+
   bool get isEditing => widget.assignment != null;
 
   @override
@@ -33,6 +41,7 @@ class _AssignmentFormDialogState extends State<AssignmentFormDialog> {
     _nameController = TextEditingController(text: widget.assignment?['title'] ?? '');
     _messageController = TextEditingController(text: widget.assignment?['message'] ?? '');
     _assignmentType = widget.assignment?['assignmentType'] ?? 'Worksheet';
+    _existingAttachmentName = widget.assignment?['attachmentName'] as String?;
     
     // Initialize content based on assignment type
     if (_assignmentType == 'Quiz') {
@@ -98,6 +107,25 @@ class _AssignmentFormDialogState extends State<AssignmentFormDialog> {
     }
   }
 
+  Future<void> _pickAttachment() async {
+    final result = await FilePicker.platform.pickFiles(withData: true);
+    if (result == null || result.files.isEmpty) return;
+    final picked = result.files.single;
+    final bytes = picked.bytes;
+    if (bytes == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected file.')),
+      );
+      return;
+    }
+    setState(() {
+      _attachmentBytes = bytes;
+      _attachmentName = picked.name;
+      _attachmentContentType = _contentTypeForExtension(picked.extension);
+    });
+  }
+
   void _submit({required bool publish}) {
     if (!_formKey.currentState!.validate()) {
       return;
@@ -152,7 +180,88 @@ class _AssignmentFormDialogState extends State<AssignmentFormDialog> {
       'submissionDate': _submissionDate, // Can be null for lessons
       'status': publish ? 'published' : 'draft',
       'publish': publish,
+      // Raw bytes are uploaded by TeacherProvider, then replaced with a URL.
+      if (_attachmentBytes != null) ...{
+        'attachmentBytes': _attachmentBytes,
+        'attachmentName': _attachmentName,
+        'attachmentContentType': _attachmentContentType,
+      },
     });
+  }
+
+  Widget _buildAttachmentField() {
+    final label = _attachmentName ??
+        _existingAttachmentName ??
+        'No file attached';
+    final hasFile = _attachmentName != null || _existingAttachmentName != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Attachment (optional)',
+          style: AppTextStyles.body.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Students can open this file from the assignment.',
+          style: AppTextStyles.body
+              .copyWith(fontSize: 12, color: Colors.black54),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: _pickAttachment,
+              icon: const Icon(Icons.attach_file_rounded, size: 18),
+              label: Text(hasFile ? 'Change file' : 'Attach file'),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: AppTextStyles.body.copyWith(
+                  fontSize: 12,
+                  color: hasFile ? Colors.black87 : Colors.black45,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (_attachmentName != null)
+              IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                tooltip: 'Remove',
+                onPressed: () => setState(() {
+                  _attachmentBytes = null;
+                  _attachmentName = null;
+                  _attachmentContentType = null;
+                }),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String? _contentTypeForExtension(String? ext) {
+    switch (ext?.toLowerCase()) {
+      case 'pdf':
+        return 'application/pdf';
+      case 'png':
+        return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'gif':
+        return 'image/gif';
+      case 'doc':
+        return 'application/msword';
+      case 'docx':
+        return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      case 'txt':
+        return 'text/plain';
+      default:
+        return null;
+    }
   }
 
   @override
@@ -346,6 +455,8 @@ class _AssignmentFormDialogState extends State<AssignmentFormDialog> {
                           },
                         ),
                       ],
+                      const SizedBox(height: 16),
+                      _buildAttachmentField(),
                       const SizedBox(height: 24),
                       Row(
                         children: [

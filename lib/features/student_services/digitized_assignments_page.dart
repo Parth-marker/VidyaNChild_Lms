@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:lms_project/features/student_services/quiz_attempt_page.dart';
 import 'package:lms_project/features/student_services/student_assignment_provider.dart';
@@ -229,8 +230,20 @@ class _WorksheetCardState extends State<_WorksheetCard> {
 
   Future<void> _pickAndUpload() async {
     final provider = context.read<StudentAssignmentProvider>();
-    final result = await FilePicker.platform.pickFiles(withData: false);
-    if (result == null || result.files.single.path == null) return;
+    // withData: true loads the bytes on every platform (including web,
+    // where file paths are not available).
+    final result = await FilePicker.platform.pickFiles(withData: true);
+    if (result == null || result.files.isEmpty) return;
+
+    final picked = result.files.single;
+    final bytes = picked.bytes;
+    if (bytes == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected file.')),
+      );
+      return;
+    }
 
     setState(() => uploading = true);
     final assignmentId = widget.assignment['id'] as String? ?? '';
@@ -239,8 +252,9 @@ class _WorksheetCardState extends State<_WorksheetCard> {
     final uploaded = await provider.submitWorksheet(
       assignmentId: assignmentId,
       teacherId: teacherId,
-      localPath: result.files.single.path!,
-      fileName: result.files.single.name,
+      bytes: bytes,
+      fileName: picked.name,
+      contentType: _contentTypeForExtension(picked.extension),
     );
 
     if (!mounted) return;
@@ -299,6 +313,8 @@ class _WorksheetCardState extends State<_WorksheetCard> {
                   ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
                 ),
               ),
+            _attachmentButton(context, widget.assignment),
+            const SizedBox(height: 4),
             ElevatedButton(
               onPressed: submission != null || uploading
                   ? null
@@ -376,6 +392,7 @@ class _LessonCardState extends State<_LessonCard> {
                 context,
               ).textTheme.bodyMedium?.copyWith(color: AppColors.mutedInk),
             ),
+            _attachmentButton(context, widget.assignment),
           ],
         ],
       ),
@@ -398,4 +415,51 @@ Widget _leadingIcon(IconData icon, Color color) {
 String _formatDate(dynamic value) {
   if (value is! Timestamp) return 'soon';
   return DateFormat('MMM dd, yyyy').format(value.toDate());
+}
+
+String? _contentTypeForExtension(String? ext) {
+  switch (ext?.toLowerCase()) {
+    case 'pdf':
+      return 'application/pdf';
+    case 'png':
+      return 'image/png';
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'gif':
+      return 'image/gif';
+    case 'doc':
+      return 'application/msword';
+    case 'docx':
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    case 'txt':
+      return 'text/plain';
+    default:
+      return null;
+  }
+}
+
+Future<void> _openUrl(BuildContext context, String url) async {
+  final uri = Uri.parse(url);
+  if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not open file')),
+    );
+  }
+}
+
+/// A small button that opens a teacher-uploaded attachment, if present.
+Widget _attachmentButton(BuildContext context, Map<String, dynamic> assignment) {
+  final url = assignment['attachmentUrl'] as String?;
+  if (url == null || url.isEmpty) return const SizedBox.shrink();
+  final name = assignment['attachmentName'] as String? ?? 'attachment';
+  return Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: OutlinedButton.icon(
+      onPressed: () => _openUrl(context, url),
+      icon: const Icon(Icons.attach_file_rounded, size: 18),
+      label: Text('Open attachment ($name)', overflow: TextOverflow.ellipsis),
+    ),
+  );
 }

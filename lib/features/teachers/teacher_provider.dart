@@ -1,10 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 class TeacherProvider extends ChangeNotifier {
   final _db = FirebaseFirestore.instance;
   final _auth = FirebaseAuth.instance;
+  final _storage = FirebaseStorage.instance;
 
   bool loading = false;
   bool saving = false;
@@ -71,12 +75,58 @@ class TeacherProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Uploads a teacher attachment to Firebase Storage and returns its URL.
+  /// Bytes-based (putData) so it works on web, Android, and iOS.
+  Future<String?> uploadAttachment({
+    required Uint8List bytes,
+    required String fileName,
+    String? contentType,
+  }) async {
+    if (bytes.isEmpty) return null;
+    final ref = _storage
+        .ref()
+        .child('assignmentAttachments')
+        .child(_uid)
+        .child('${DateTime.now().millisecondsSinceEpoch}_$fileName');
+    final task = await ref.putData(
+      bytes,
+      SettableMetadata(contentType: contentType),
+    );
+    return task.ref.getDownloadURL();
+  }
+
+  /// If the form passed raw attachment bytes, upload them and replace the
+  /// transient keys with the resulting download URL. Mutates and returns
+  /// a clean payload safe to persist in Firestore.
+  Future<Map<String, dynamic>> _resolveAttachment(
+    Map<String, dynamic> payload,
+  ) async {
+    final clean = Map<String, dynamic>.from(payload);
+    final bytes = clean.remove('attachmentBytes');
+    final name = clean.remove('attachmentName');
+    final contentType = clean.remove('attachmentContentType');
+
+    if (bytes is Uint8List && bytes.isNotEmpty && name is String) {
+      final url = await uploadAttachment(
+        bytes: bytes,
+        fileName: name,
+        contentType: contentType as String?,
+      );
+      if (url != null) {
+        clean['attachmentUrl'] = url;
+        clean['attachmentName'] = name;
+      }
+    }
+    return clean;
+  }
+
   Future<String?> createAssignment(Map<String, dynamic> payload) async {
     saving = true;
     notifyListeners();
     try {
+      final resolved = await _resolveAttachment(payload);
       final assignmentData = {
-        ...payload,
+        ...resolved,
         'teacherId': _uid,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
@@ -109,8 +159,9 @@ class TeacherProvider extends ChangeNotifier {
     saving = true;
     notifyListeners();
     try {
+      final resolved = await _resolveAttachment(payload);
       final assignmentData = {
-        ...payload,
+        ...resolved,
         'updatedAt': FieldValue.serverTimestamp(),
       };
       

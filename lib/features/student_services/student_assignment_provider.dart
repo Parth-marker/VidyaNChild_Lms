@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:lms_project/features/teachers/widgets/quiz_question_builder.dart';
 
 class StudentAssignmentProvider extends ChangeNotifier {
@@ -356,12 +356,15 @@ class StudentAssignmentProvider extends ChangeNotifier {
     }
   }
 
-  // Submit a worksheet file for the current student
+  // Submit a worksheet file for the current student.
+  // Uses bytes (putData) so it works on web, Android, and iOS alike —
+  // file paths are unavailable on web, which previously broke uploads.
   Future<Map<String, dynamic>?> submitWorksheet({
     required String assignmentId,
     required String teacherId,
-    required String localPath,
+    required Uint8List bytes,
     required String fileName,
+    String? contentType,
   }) async {
     if (_uid.isEmpty) return null;
 
@@ -370,9 +373,8 @@ class StudentAssignmentProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final file = File(localPath);
-      if (!await file.exists()) {
-        throw Exception('Selected file not found on device');
+      if (bytes.isEmpty) {
+        throw Exception('Selected file is empty or could not be read');
       }
 
       final storageRef = _storage
@@ -382,7 +384,10 @@ class StudentAssignmentProvider extends ChangeNotifier {
           .child(_uid)
           .child(fileName);
 
-      final uploadTask = await storageRef.putFile(file);
+      final uploadTask = await storageRef.putData(
+        bytes,
+        SettableMetadata(contentType: contentType),
+      );
       final downloadUrl = await uploadTask.ref.getDownloadURL();
 
       final submissionData = {
